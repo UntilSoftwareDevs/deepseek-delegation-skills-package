@@ -1,0 +1,31 @@
+# Merge the relevant keys below into ~/.omp/agent/config.yml
+# Adjust provider/model names to match your own omp setup.
+
+modelPreset: agy-dsh
+
+modelPresets:
+  agy-dsh:
+    modelRoles:
+      default: antigravity-cli/gemini-helium:low
+      smol: opencode-go/deepseek-v4.1-flash:high
+      tiny: opencode-go/deepseek-v4.1-flash:low
+      task: opencode-go/deepseek-v4.1-flash:high
+      vision: opencode-go/deepseek-v4.1-flash:low
+      slow: antigravity-cli/gemini-helium:medium
+      plan: antigravity-cli/gemini-helium:high
+      advisor: antigravity-cli/gemini-helium:medium
+      commit: opencode-go/deepseek-v4.1-flash
+    defaultThinkingLevel: medium
+
+task:
+  eager: always
+  capEffortAtParent: false      # Keep DeepSeek on high even when Gemini is low/medium
+  showResolvedModelBadge: true
+  agentModelOverrides: {}       # Must stay empty so modelPresets control subagent routing
+  softRequestBudget: 60
+  softRequestBudgetNotice: true
+  maxRuntimeMs: 300000          # Keep 5m cap; split tasks and use t=235s hard stop instead of raising
+  agentSoftRequestBudget:
+    scout: 25
+    sonic: 20
+    task: 60
