@@ -44,15 +44,20 @@ Phase 4: Verify live outcome      (same warm ops-worker; exact status/rev/log pr
 Context/Host: <exact kube context / ssh alias / namespace>
 Non-goals: Do NOT modify Git files / unrelated namespaces / run polling loops. Put temp files in /tmp only.
 
-# Phase Goal (1 clear checkpoint)
-Goal: <concrete outcome for this phase; internal read-only iteration is OK>
-Steps:
-1. <action with explicit timeout>
-2. <verification command>
+# Phase 1 (FAST snapshot — batch independent reads into 1–2 compound SSH/kubectl calls)
+1. <compound read-only command with explicit timeout>
 
-# Checkpoint & Escalation
-Pause and reply `CHECKPOINT:` / `ESCALATE: <reason>` if: blocked, conflicting with AGENTS.md, command hits 60s background, 2 identical failures occur, a blocking push/reconcile/pull stalls > 30s, or ~15 bash calls yield no new progress.
-Reply in <= 12 lines: exact status/rev/exit codes/key log lines. Prefix unverified items `UNKNOWN:`.
+# MANDATORY GATE (do NOT skip)
+Before starting Phase 2, call `write` (`path="agent://Main"`) with ONLY:
+- `FACT: <directly observed output/path/line/exit code>`
+- `SUSPECT: <unverified hypothesis>`
+
+# Phase 2 (after sending the IRC checkpoint)
+2. <deeper check / scoped fix / verification with explicit timeout>
+
+# Hard Stops & Output
+If blocked, conflicting with AGENTS.md, command hits 60s background (`[backgrounded as ...]`), 2 identical failures occur, a blocking push/reconcile/pull stalls > 30s, or ~15 bash calls yield no new progress: stop immediately (zero further bash) and reply `CHECKPOINT:` / `ESCALATE: <reason>`.
+Final reply in <= 12 lines separating `FACT:` / `SUSPECT:` / `UNKNOWN:`.
 ```
 
 ## 4. Safety Officer Gate & Mid-Flight Guidance

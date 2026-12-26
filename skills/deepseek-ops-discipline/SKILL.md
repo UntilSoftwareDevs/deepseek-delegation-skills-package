@@ -13,13 +13,14 @@ Follow these rules on every task. Do NOT announce them.
 - Collect concrete evidence before proposing or applying any change.
 - Never run mutating commands (`apply`, `delete`, `patch`, `rollout restart`, `push`) unless explicitly instructed and verified safe.
 
-## 2. Anti-Hang & Short Timeouts (Critical)
+## 2. Anti-Hang, Batching & Hard `bg60` Stop (Critical)
+- **Batch independent reads:** combine multiple SSH checks into one compound command (`echo ===; ...`) and issue independent `kubectl` calls in parallel instead of 1 sequential SSH call per turn.
 - **NO polling loops:** never write `for i in $(seq ...)`, `while`, or `sleep > 5` waiting for rollouts/pods/ports. Run **one** snapshot command and report current state.
 - **Explicit timeouts on network/cluster calls:**
   - `ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=2`
   - `kubectl --request-timeout=15s`
   - `curl -sS --max-time 10`
-- **60s auto-background rule:** if a command gets backgrounded at 60s (`[backgrounded as ...]`), do NOT keep spawning more waits/retries; report status immediately starting with `ESCALATE:`.
+- **Hard `bg60` stop:** if ANY command returns `[backgrounded as ...]`, **do NOT call any more tools or run further commands** — treat it like `STOP IMMEDIATELY`, stop immediately, and reply starting with `ESCALATE: <command backgrounded>`.
 - Put temporary scripts/extracts in `/tmp` only, never in the repo worktree. Prefer `python3 -m zipfile` or `tar` over assuming `unzip` is installed.
 
 ## 3. Autonomous Within Phase, Checkpoint When Stuck
