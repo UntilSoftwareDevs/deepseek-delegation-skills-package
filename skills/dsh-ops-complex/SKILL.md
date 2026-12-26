@@ -5,21 +5,25 @@ description: Coordinate complex operational tasks with DeepSeek ops-worker subag
 
 # DeepSeek Complex Ops & Live QA (`dsh-ops-complex`)
 
-Empirical data (`n=296`) shows **live ops & E2E QA fail 29%–67% of the time when packed into one 300s subagent**, driven by 60s `bash` auto-backgrounding (`kubectl`/`flux`/`ssh` = 72% of all hangs) and retry spirals. **Fix the pattern, not the timeout.**
+Live ops & E2E QA fail primarily from **60s `bash` auto-backgrounding (`kubectl`/`flux`/`ssh`) and unguided retry spirals** — NOT from DeepSeek spending productive time. Let DeepSeek do the legwork, controlled through **checkpoints and warm IRC steering** instead of bouncing every trivial command back to Gemini.
 
-## 1. The Golden Rule: Parent State-Machine + Atomic `<60s` Probes
+## 1. Choose Mode: Atomic Check vs Warm Checkpoint Worker
 
-**NEVER** pack `edit -> git push -> wait for Flux -> inspect rollout -> restart pod -> run bot test` into one subagent. Run it as a fast **parent-controlled loop**:
+| Mode | When to use | Pattern |
+|---|---|---|
+| **Mode A: Quick Atomic Check** | Single read-only snapshot, status check, or noisy log slice | One short `ops-worker` call; returns `<= 10 lines`. |
+| **Mode B: Warm Worker with Checkpoints** *(default for complex ops / VM / E2E / rollout)* | Multi-step debugging, VM test harness, Flux cutover + live verification | Keep **one warm `ops-worker`** alive across phases. Let it iterate freely inside the current phase; pause and return `CHECKPOINT:` / `ESCALATE:` at **decision gates or drift** so Gemini steers via `write agent://<id>`. |
 
+**Phase boundaries for Mode B** (do NOT pack blocking waits and mutations blindly into one uncheckpointed run):
 ```
-1. Probe / Read-only snapshot  (ops-worker, <= 60s, single command batch)
-2. Gemini decides exact fix    (safety gate for mutations / prod / secrets)
-3. Apply single scoped change  (ops-worker, verify syntax/dry-run only)
-4. ONE post-change check       (no polling loop! report current rev/phase)
+Phase 1: Triage & isolate cause   (ops-worker works autonomously; returns <= 12-line evidence snapshot)
+  -> Gemini decides exact fix / safety gate (prod mutations, secrets, RBAC, PVs)
+Phase 2: Apply & syntax-check     (same warm ops-worker via write agent://<id>)
+Phase 3: Push/reconcile OR VM run (pause immediately if a single step blocks > 30s or bg60s)
+Phase 4: Verify live outcome      (same warm ops-worker; exact status/rev/log proof)
 ```
-
-- Reuse the **same warm `ops-worker`** across steps via `write agent://<id>` (7 min idle TTL) so it retains context without paying cold-start cost.
-- Separate **`git push` + reconcile** from **post-rollout verification** and **live QA/bot runs**.
+- **Do NOT bounce trivial read-only probes back to Gemini** — let the warm worker gather what it needs inside a phase.
+- **Do NOT re-run `kubectl`/`ssh` in Gemini** when the warm worker can execute the follow-up.
 
 ## 2. Mandatory Anti-Hang Guardrails (Include in Every Ops Prompt)
 
@@ -40,21 +44,24 @@ Empirical data (`n=296`) shows **live ops & E2E QA fail 29%–67% of the time wh
 Context/Host: <exact kube context / ssh alias / namespace>
 Non-goals: Do NOT modify Git files / unrelated namespaces / run polling loops. Put temp files in /tmp only.
 
-# Actions (<= 4 atomic steps, prompt < 1,200 chars)
-1. <single read-only or scoped command with explicit timeout>
-2. <single verification command>
+# Phase Goal (1 clear checkpoint)
+Goal: <concrete outcome for this phase; internal read-only iteration is OK>
+Steps:
+1. <action with explicit timeout>
+2. <verification command>
 
-# Escalation & Output
-If blocked, conflicting with AGENTS.md, command hits 60s background, or 2 identical failures occur: stop and reply `ESCALATE: <reason>`.
+# Checkpoint & Escalation
+Pause and reply `CHECKPOINT:` / `ESCALATE: <reason>` if: blocked, conflicting with AGENTS.md, command hits 60s background, 2 identical failures occur, a blocking push/reconcile/pull stalls > 30s, or ~15 bash calls yield no new progress.
 Reply in <= 12 lines: exact status/rev/exit codes/key log lines. Prefix unverified items `UNKNOWN:`.
 ```
 
-## 4. Safety Officer Gate & Mid-Flight Rescue
+## 4. Safety Officer Gate & Mid-Flight Guidance
 
 - **Gemini owns:** privilege boundaries, OpenBao/OIDC/secret design, PV `Retain`/destructive ops, DNS A/AAAA/SRV checks, and final prod mutation approval.
 - **Log triage:** never read raw noisy pod/daemon logs in Gemini; delegate with `<= 8 lines` output cap.
-- **Mid-flight timers:**
-  - **`t=90s`:** if `ops-worker` has `bash >= 5` and no decisive output/write yet, inspect progress or narrow scope via IRC.
-  - **`t=235s`:** send hard `stop_order` before the 300s cap:
+- **Steer first, hard-stop last (relaxed wall-clock):**
+  - If the worker is **making steady progress** on a legitimate multi-step task, **let it finish**.
+  - If it **loses direction** (polling, repeating the same error, probing unrelated pods/files), send a **steering IRC message** via `write agent://<id>` naming the exact next 1–2 commands or hypothesis shift.
+  - Send the hard stop **only** if it is genuinely stuck, ignoring steering, or nearing the timeout cap:
     `STOP IMMEDIATELY. Do NOT call any tools or run any commands. Reply right now from current context in <= 10 lines (prefix unverified items with UNKNOWN:).`
 - **Repro static hypotheses:** if a subagent proposes a runtime flag fix from static inspection alone, run one minimal live check before rolling out.

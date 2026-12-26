@@ -21,7 +21,7 @@ Do **NOT** split just to use subagents. **Solve directly in Gemini** if:
 - Put shared `# Goal`, `# Contract` (exact types, names, paths, Secret/KV keys, API schemas), and `# Non-goals` **once** in `task.context` — never duplicate across siblings.
 - Give **every slice exclusive ownership** of **≤ 2–3 files** (greenfield creation overruns **33.3%** when 4–6 files are crammed into one agent!).
 - Name slices clearly (`CamelCase`, ≤ 32 chars) so peer IRC addresses are self-evident.
-- **Keep each slice prompt `< 1,200 chars` and `≤ 5` action items.**
+- **Keep each slice scoped by ownership (`≤ 2–3` files) and clear acceptance criteria** — relaxed on prompt length when exact contracts prevent rework.
 - Set **`wake: "all"`** for independent sibling waves so Gemini receives one combined delivery turn.
 
 ## 3. Peer-to-Peer IRC Protocol (`agent://<sibling>`)
@@ -37,15 +37,17 @@ Proven in multi-slice deployments (`McProxySlice ↔ WebStackSlice ↔ WiringCla
 - **At the join:** Gemini runs the single full build/typecheck/test (or delegates it to **one** dedicated `ops-worker` verify slice).
 - **Safety Officer gate:** after merges, Gemini checks cross-slice seams (imports, exported signatures, link integrity, live external invariants).
 
-## 5. Mid-Flight Monitoring & Hard `stop_order` Rescue
+## 5. Mid-Flight Guidance & Hard `stop_order` Rescue
 
-| Time | Trigger | Parent Action |
-|---|---|---|
-| `t=90s` | Non-scout has `write == 0` and `bash >= 5` | Check status / narrow scope via `write agent://<id>` |
-| `t=180s` | Still running (overrun risk now **54.2%**) | Prepare to split remaining files or take over |
-| `t=235s` | Still running (beat 300s cap — **90.9%** success vs **6.2%** after 295s!) | Send **hard `stop_order`** below |
+Wall-clock is relaxed while a slice is making steady progress. Intervene based on **progress signals**, not clock anxiety alone:
 
-**Hard `stop_order` wording** (prevents the 76.9% inertia of running extra tool calls):
+| Signal | Parent Action |
+|---|---|
+| Spinning / repeating errors / `write == 0` with `bash >= 10` | **Steer first** via `write agent://<id>` with exact concrete path/hint |
+| Stalled after steering or blocked on cross-slice contract | Narrow scope, resolve conflict in IRC, or split remaining files |
+| Genuinely stuck or nearing timeout cap | Send **hard `stop_order`** below |
+
+**Hard `stop_order` wording** (prevents inertia of running extra tool calls):
 > `STOP IMMEDIATELY. Do NOT call any tools or run any commands. Reply right now from current context in <= 10 lines: files edited, exact partial state, and remaining work (prefix unverified items with UNKNOWN:).`
 
 After a `300s` timeout or server restart: **check delivered `<task-result>` blocks first**, resume warm agents for status instead of respawning cold, and kill duplicate leftovers via `proc://<id>/kill`.

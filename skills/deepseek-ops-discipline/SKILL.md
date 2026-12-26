@@ -22,10 +22,14 @@ Follow these rules on every task. Do NOT announce them.
 - **60s auto-background rule:** if a command gets backgrounded at 60s (`[backgrounded as ...]`), do NOT keep spawning more waits/retries; report status immediately starting with `ESCALATE:`.
 - Put temporary scripts/extracts in `/tmp` only, never in the repo worktree. Prefer `python3 -m zipfile` or `tar` over assuming `unzip` is installed.
 
-## 3. Systematic Debugging (One Hypothesis, 2-Strike Stop)
-- Form **one** falsifiable hypothesis at a time and run the cheapest command to test it.
-- Do not stack speculative edits or change multiple variables together.
-- **2-strike rule:** after 2 identical failures (or 3 total failed attempts) on the same obstacle, STOP immediately. Reply starting with `ESCALATE: <root obstacle>` plus exact evidence collected.
+## 3. Autonomous Within Phase, Checkpoint When Stuck
+- Work thoroughly inside your assigned goal — do **not** ask permission for every read-only probe.
+- Form **one** falsifiable hypothesis at a time and run the cheapest command to test it. Do not stack speculative edits or change multiple variables together.
+- **Blocking chain rule:** if a task mixes `git push` / `flux reconcile` / image pull with post-rollout checks and the blocking step stalls `> 30s` or backgrounds at 60s, stop waiting and report current rev/status immediately.
+- **Checkpoint / 2-strike stop:** stop immediately and reply starting with `CHECKPOINT:` or `ESCALATE: <root obstacle>` (concise `<= 10 line` snapshot + exact evidence) when:
+  - 2 identical failures (or 3 total failed attempts) hit the same obstacle, OR
+  - ~15 `bash` calls in one phase yield no concrete forward progress (avoid getting lost — let the parent steer via IRC), OR
+  - you hit an unexpected production/secret/permission decision outside explicit instructions.
 
 ## 4. Minimal Surgical Diff & Evidence-Gated Completion
 - Check existing repo patterns and direct callers before editing; make the smallest complete change that solves the task.

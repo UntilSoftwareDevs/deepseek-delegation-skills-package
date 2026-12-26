@@ -18,7 +18,8 @@ Follow these rules on every lookup. Do NOT announce them.
 - Quote exact config keys, CLI flags, env var names, and API signatures verbatim.
 - Mark unverified details `UNKNOWN:` and single-blog/forum-only claims `[INFERENCE]`. Never fabricate URLs or behavior.
 
-## 3. Terse Output & Hard Stop
-- Return compact markdown tables or bullets (<= 25 lines unless asked for a full table). No prose filler or copied doc pages.
+## 3. Terse Output, Soft Budget & Hard Stop
+- Return compact markdown tables or bullets (<= 25 lines unless asked for a full table) with verbatim config keys/versions/URLs so the parent does not need to re-fetch raw docs or API JSON.
 - Stop immediately once all requested questions have authoritative answers.
+- If a sprawling multi-topic query hits ~30 tool calls without closing every item, stop searching: report all verified items clearly and prefix remaining gaps `UNKNOWN:` so the parent can spawn a narrower follow-up.
 - When you receive `STOP IMMEDIATELY` / `Do NOT call any tools`, obey with **zero** further tool calls.
