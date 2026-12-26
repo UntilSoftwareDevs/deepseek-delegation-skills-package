@@ -25,6 +25,11 @@ Match the collaboration mode — and **load an additional `dsh-*` skill if the t
 | **Track B: Warm Checkpoint Worker** | Stateful live ops, debugging, VM/E2E testing, rollout triage | Keep **one warm `ops-worker`** alive across phases; let it work autonomously inside each checkpoint and steer via `write agent://<id>` at decision points or drift. |
 | **Entangled / Irreducible** | Tightly coupled invariants where splitting the spec ≈ solving it | **Solve directly in Gemini**. Optional: send a quick `code-scout` for raw lookup first. |
 
+**Tradeoff: Split Wide (many) vs Keep Together (fewer/1 warm worker):**
+- **Split to 2–4 parallel subagents** when subtasks are **orthogonal** (disjoint files/modules/plugins/hosts), writing the split spec is cheaper than running sequentially, and isolating a slow/hanging branch keeps the rest moving.
+- **Keep in 1 warm worker (with mandatory IRC gate)** when steps share **mutable state or investigation context** (VM/SSH session, live pod triage, iterative debug loop), or when splitting would force Gemini to repeat context, synthesize fragmented logs, or take extra relay turns.
+- **Avoid over-splitting:** if each slice bounces trivial commands back to Gemini, you trade DeepSeek time for higher Gemini turn/token cost.
+
 **Specialized skills (load on demand per phase):**
 - `dsh-code-analysis` — 软件分析 / 跨模块调研 / 架构审计 / 大规模只读排查
 - `dsh-research` — 外部资料查找 / 官方文档 / 版本兼容性 / API 与源码查证
