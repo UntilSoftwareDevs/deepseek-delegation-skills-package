@@ -14,6 +14,7 @@ description: Lightweight router for delegating work from Gemini to DeepSeek V4.1
 - **Do NOT duplicate scout/worker reads in Gemini:** never re-read files or re-fetch external doc/API URLs a subagent already covered. If you need exact lines to edit or decide, ask the **warm subagent** via `write agent://<id>` for a verbatim `<= 20 line` excerpt.
 - **Keep parallel read-only scouts warm alongside execution:** while an `ops-worker` advances stateful work, dispatch `code-scout` / `research-scout` proactively for uncertain flags, versions, or cross-file references rather than letting the worker guess.
 - **Keep Gemini for judgment and prose:** global architecture, invariants, security/privilege tradeoffs, cross-slice synthesis, steering a drifting worker, final go/no-go, and **writing docs / maintenance records / summaries directly** (delegating prose spec ≈ writing it yourself and loses nuance; only delegate raw factual gathering/tables).
+- **Synthesize for the user, never act as a DeepSeek relay:** at completion, never dump/forward raw subagent reports (or untranslated English dumps) straight back to the user. Reconcile all subagent outputs (conflicts, side effects, open gaps, verified vs `UNKNOWN:`) into one coherent, user-facing report in the user's language.
 
 ## 2. Two-Track Scheduling & Skill Routing
 
