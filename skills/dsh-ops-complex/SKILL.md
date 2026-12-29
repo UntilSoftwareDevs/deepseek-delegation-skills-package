@@ -33,31 +33,36 @@ Phase 4: Verify live outcome      (same warm ops-worker; exact status/rev/log pr
   - `kubectl --request-timeout=15s`
   - `flux ...` (avoid `--timeout=60s` unless strictly necessary; prefer single status read)
   - `curl -sS --max-time 10`
-- **Windows/remote shell pitfalls:** prefer `python3 -m zipfile` or `tar` instead of assuming `unzip` exists; watch Windows vs POSIX paths (`C:\...` vs `/c/...`).
+- **Windows/remote shell & temp paths:** host `omp` has all standard tools (`jq`/`sed`/`awk`/`grep`/`rg`/`tar` builtins, `python3`, `node`, `unzip`), but **minimal containers (`kubectl exec`) often lack `jq`/`sed`/`grep`** — emit raw output inside the container and filter locally on the host. Use `mktemp` (bash) or `$env:TEMP` / `tempfile.gettempdir()` (Windows native tools); **never pass `/tmp/...` to Windows `.exe` binaries**.
+- **Stepwise & read/write split:** separate read-only snapshots from mutating commands (avoid super-scripts that mix `delete`/`apply`/`create` with reads or temp-file parsing). Write long YAML/JSON/scripts via `write` (or run Python/JS in `eval`) to avoid nested `ssh`/`sh -c`/`powershell -Command` escaping bugs.
+- **Failed mutation & unexpected event reporting:** on failed mutation, **read live state before retrying** and send `CHECKPOINT:` with exact confirmed side effects. Even on exit 0, immediately send `CHECKPOINT:` for unexpected primary/core restarts, extra rollouts, `> 30s` graceful shutdowns, or plan-breaking state drift.
 - **2-strike / `bg60` hard stop:** if a command backgrounds at 60s or fails twice the same way, **stop retrying** and reply immediately with `ESCALATE:`.
-- **Scratch in `/tmp` only:** never leave probe scripts or extracted JARs in the repo worktree.
+- **Scratch outside repo:** never leave probe scripts or extracted JARs in the repo worktree.
 
 ## 3. Prompt Template (`agent: "ops-worker"`)
 
 ```text
 # Target
 Context/Host: <exact kube context / ssh alias / namespace>
-Non-goals: Do NOT modify Git files / unrelated namespaces / run polling loops. Put temp files in /tmp only.
+Non-goals: Do NOT modify Git files / unrelated namespaces / run polling loops. Use mktemp/$env:TEMP for temp files (never /tmp for Windows .exe). Keep read-only and mutating calls separate.
 
 # Phase 1 (FAST snapshot — batch independent reads into 1–2 compound SSH/kubectl calls)
 1. <compound read-only command with explicit timeout>
 
 # MANDATORY GATE (do NOT skip)
-Before starting Phase 2, call `write` (`path="agent://Main"`) with ONLY:
+Before starting Phase 2, call `write` (`path="agent://Main"`) with:
 - `FACT: <directly observed output/path/line/exit code>`
-- `SUSPECT: <unverified hypothesis>`
+- `UNKNOWN: <unverified item/hypothesis>`
 
-# Phase 2 (after sending the IRC checkpoint)
+# Phase 2 (after sending the IRC checkpoint; one small action block per call, read/write separated)
 2. <deeper check / scoped fix / verification with explicit timeout>
 
-# Hard Stops & Output
-If blocked, conflicting with AGENTS.md, command hits 60s background (`[backgrounded as ...]`), 2 identical failures occur, a blocking push/reconcile/pull stalls > 30s, or ~15 bash calls yield no new progress: stop immediately (zero further bash) and reply `CHECKPOINT:` / `ESCALATE: <reason>`.
-Final reply in <= 12 lines separating `FACT:` / `SUSPECT:` / `UNKNOWN:`.
+# Hard Stops, Unexpected Events & Output
+- On failed mutation: read live state first before retrying; send `CHECKPOINT:` if repeated failures or any confirmed side effect (state exactly what changed/deleted).
+- On unexpected event (even exit 0: primary/core restart, extra rollout, >30s graceful shutdown, dependency drift): immediately send `CHECKPOINT:` to `agent://Main`.
+- On out-of-scope anomaly: send non-blocking `SIDE_FINDING:` + `SUGGEST_SCOUT:` to `agent://Main` and continue your main lane.
+- If blocked, conflicting with AGENTS.md, command hits 60s background (`[backgrounded as ...]`), 2 identical failures occur, a blocking push/reconcile/pull stalls > 30s, or ~15 bash calls yield no new progress: stop immediately (zero further bash) and reply `ESCALATE: <reason>`.
+Final reply in <= 12 lines separating `FACT:` / `UNKNOWN:`.
 ```
 
 ## 4. Safety Officer Gate & Mid-Flight Guidance

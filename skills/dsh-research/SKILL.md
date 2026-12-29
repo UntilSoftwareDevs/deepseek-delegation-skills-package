@@ -13,7 +13,7 @@ Split broad research into **2–4 independent angles** (`wake: "all"`):
 - **Hard object-count limit:** **max `2` plugins/libraries/topics per `research-scout`**. Packing 5–6 plugins + version checks into one short prompt causes 80+ tool calls and timeouts.
 - **Example (library/migration):** (A) official docs / breaking changes for version X, (B) GitHub issues/PRs for exact error/edge case, (C) local repo usage (`code-scout`) to compare against upstream.
 - **Example (vendor/service comparison):** one `research-scout` per candidate, with an **identical comparison schema** in `# Context` so Gemini compares apples-to-apples cleanly.
-- Prefer **`research-scout`** (`read, grep, glob, web_search`, no `bash`) — cannot trigger 60s shell hangs. Use `task` only if `gh` CLI / `curl` / cloning a repo into `/tmp` is explicitly required.
+- Prefer **`research-scout`** (`read, grep, glob, web_search`, no `bash`) — cannot trigger 60s shell hangs. Use `task` only if `gh` CLI / `curl` / cloning a repo into a temp dir (`mktemp` / `$env:TEMP`) is explicitly required.
 
 ## 2. Prompt Template
 

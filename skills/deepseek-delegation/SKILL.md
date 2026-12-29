@@ -12,7 +12,8 @@ description: Lightweight router for delegating work from Gemini to DeepSeek V4.1
 - **Default to parallel read-only scouting** (`code-scout`, `research-scout`, `scout`) before touching code or asking the user.
 - **Let DeepSeek own execution:** prefer giving DeepSeek complete, well-scoped slices (or a persistent warm `ops-worker` guided via IRC checkpoints) rather than bouncing every trivial command back to Gemini.
 - **Do NOT duplicate scout/worker reads in Gemini:** never re-read files or re-fetch external doc/API URLs a subagent already covered. If you need exact lines to edit or decide, ask the **warm subagent** via `write agent://<id>` for a verbatim `<= 20 line` excerpt.
-- **Keep Gemini for judgment:** global architecture, invariants, security/privilege tradeoffs, cross-slice synthesis, steering a drifting worker, and final go/no-go.
+- **Keep parallel read-only scouts warm alongside execution:** while an `ops-worker` advances stateful work, dispatch `code-scout` / `research-scout` proactively for uncertain flags, versions, or cross-file references rather than letting the worker guess.
+- **Keep Gemini for judgment and prose:** global architecture, invariants, security/privilege tradeoffs, cross-slice synthesis, steering a drifting worker, final go/no-go, and **writing docs / maintenance records / summaries directly** (delegating prose spec ≈ writing it yourself and loses nuance; only delegate raw factual gathering/tables).
 
 ## 2. Two-Track Scheduling & Skill Routing
 
@@ -30,11 +31,11 @@ Match the collaboration mode — and **load an additional `dsh-*` skill if the t
 - **Keep in 1 warm worker (with mandatory IRC gate)** when steps share **mutable state or investigation context** (VM/SSH session, live pod triage, iterative debug loop), or when splitting would force Gemini to repeat context, synthesize fragmented logs, or take extra relay turns.
 - **Avoid over-splitting:** if each slice bounces trivial commands back to Gemini, you trade DeepSeek time for higher Gemini turn/token cost.
 
-**Specialized skills (load on demand per phase):**
-- `dsh-code-analysis` — 软件分析 / 跨模块调研 / 架构审计 / 大规模只读排查
+**Specialized skills (load proactively on phase match, not only for ops):**
+- `dsh-code-analysis` — **多模块/跨目录只读排查**、架构审计、调用链追踪（`> 2` 目录或 `> 3` 问题时必加载）
 - `dsh-research` — 外部资料查找 / 官方文档 / 版本兼容性 / API 与源码查证
 - `dsh-ops-complex` — 复杂运维（K8s / Flux / OpenBao / SSH / Docker / VM / Live QA）
-- `dsh-multi-slice` — 复杂多文件开发 / 重构 / 互斥文件所有权与对等 IRC 协作
+- `dsh-multi-slice` — **4+ 文件并行开发/重构**、互斥文件所有权与对等 IRC 协作（必加载）
 
 ## 3. Subagent Roster (`omp` native `autoloadSkills` + `hide: true`)
 
@@ -56,9 +57,11 @@ Apply on every non-trivial dispatch:
   - `task` (edit slice): **`≤ 2–3` owned files**.
   - `ops-worker`: one clear phase goal per dispatch (internal iteration allowed; checkpoint if stuck).
 - **Anti-hang rules (shell/ops):** NO `for`/`while`/`sleep` polling loops; run one snapshot and report. Add timeouts: `ssh -o BatchMode=yes -o ConnectTimeout=8`, `kubectl --request-timeout=15s`, `curl --max-time 10`. A single 60s auto-backgrounded command increases overrun odds **35×**.
+- **4-word status protocol (use consistently):** `FACT:` (directly observed output/exit code/`path:line`), `UNKNOWN:` (unverified/missing), `CHECKPOINT:` (non-fatal progress, confirmed side effect with exact impact, or unexpected plan/impact warning — send to `agent://Main`), `ESCALATE:` (hard block, conflict, `bg60`, or decision requiring Gemini — stop mutating).
+- **Side findings (no nested `task` in `omp`):** subagents cannot call `task` in `omp/19.8.16`. When a worker spots an out-of-scope anomaly worth checking, it sends non-blocking `SIDE_FINDING:` + `SUGGEST_SCOUT:` to `agent://Main` and continues its own lane; Gemini spawns the read-only scout in parallel.
 - **Checkpoint / 2-strike / `bg60`:** if a command backgrounds at 60s, fails twice the same way, or spins for `~15` bash calls without forward progress, stop retrying and return `ESCALATE:` / `CHECKPOINT:` with a `<= 10 line` snapshot.
-- **Output contract:** cap replies (`<= 12 lines` for ops/checks; tables with `path:line` + short verbatim excerpts for scouts when edits follow). Unverified items must start with `UNKNOWN:` or `[INFERENCE]`. Temporary scripts go in `/tmp`, never repo root.
-- **Parent owns the phase gate (don't ask DeepSeek to guess when to report):** soft instructions like "stream findings when confident" are ignored. For multi-phase ops tasks, put a **mandatory gate** between Phase 1 (fast batched snapshot) and Phase 2: *"BEFORE Phase 2, you MUST call `write` (`path="agent://Main"`) with `FACT:` / `SUSPECT:`."*
+- **Output contract:** cap replies (`<= 12 lines` for ops/checks; tables with `path:line` + short verbatim excerpts for scouts when edits follow). Unverified items must start with `UNKNOWN:` or `[INFERENCE]`. Temp files use `mktemp` (bash) or `$env:TEMP` / `tempfile.gettempdir()` (Windows native) — never hardcode `/tmp` for `.exe` tools, never leave scratch in repo root.
+- **Parent owns the phase gate (don't ask DeepSeek to guess when to report):** soft instructions like "stream findings when confident" are ignored. For multi-phase ops tasks, put a **mandatory gate** between Phase 1 (fast batched snapshot) and Phase 2: *"BEFORE Phase 2, you MUST call `write` (`path="agent://Main"`) with `FACT:` / `UNKNOWN:`."*
 - **Warm reuse, steer first, hard-stop last:** reuse warm workers via `write agent://<id>` (7 min TTL) instead of respawning cold. Time is relaxed when productive — **steer via IRC first** if a worker drifts, polls, or repeats itself. Send the hard stop only when genuinely stuck or nearing the timeout cap:
   `STOP IMMEDIATELY. Do NOT call any tools or run any commands. Reply right now from current context in <= 10 lines (prefix unverified items with UNKNOWN:).`
 - **No silent config drift:** `omp` relies on `task.agentModelOverrides: {}` and `task.capEffortAtParent: false` in `agy-dsh`. After harness restart/rebuild, check delivered `<task-result>` blocks before respawning; kill duplicates via `proc://<id>/kill`.
